@@ -1,0 +1,21 @@
+name: CESFormer smoke test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  synthetic-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile source
+        run: python -m compileall -q src
+      - name: Run synthetic smoke test
+        run: bash scripts/run_synthetic_smoke.sh

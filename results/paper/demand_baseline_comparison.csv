@@ -1,0 +1,113 @@
+category,model,share_rmse
+analgesics,CESFormer,0.03442601597179285
+analgesics,MLP-CES,0.03789307600795729
+analgesics,Best simple (store_mean_share),0.038347794321195
+analgesics,FW-LA-AIDS,0.0484582489368717
+bath,CESFormer,0.04350811324789203
+bath,MLP-CES,0.053879542626734035
+bath,Best simple (ridge_delta_share),0.0560831411365132
+bath,FW-LA-AIDS,0.0787460325322198
+bathroom_tissues,CESFormer,0.04978736591103524
+bathroom_tissues,MLP-CES,0.052982322536830044
+bathroom_tissues,Best simple (ridge_delta_share),0.0528980423420526
+bathroom_tissues,FW-LA-AIDS,0.0547042754760698
+beer,CESFormer,0.04077385110658105
+beer,MLP-CES,0.04559508696121647
+beer,Best simple (lag1_share),0.0504302646246531
+beer,FW-LA-AIDS,0.0630131487671723
+bottled_juices,CESFormer,0.0432011070097976
+bottled_juices,MLP-CES,0.04858870087924192
+bottled_juices,Best simple (store_mean_share),0.0492252909755013
+bottled_juices,FW-LA-AIDS,0.0569736163639966
+canned_tuna,CESFormer,0.052478302800223565
+canned_tuna,MLP-CES,0.05612786938938591
+canned_tuna,Best simple (store_mean_share),0.06196320086594
+canned_tuna,FW-LA-AIDS,0.0703934995363377
+cereal,CESFormer,0.04553421994286203
+cereal,MLP-CES,0.04918117726909758
+cereal,Best simple (store_mean_share),0.0501984329818142
+cereal,FW-LA-AIDS,0.0609136185276672
+cheeses,CESFormer,0.03722934915521358
+cheeses,MLP-CES,0.03914971166682195
+cheeses,Best simple (store_mean_share),0.0402193432700164
+cheeses,FW-LA-AIDS,0.0520600095826538
+cigarettes,CESFormer,0.03574610743722557
+cigarettes,MLP-CES,0.045283788591131885
+cigarettes,Best simple (ridge_delta_share),0.0502774071134076
+cigarettes,FW-LA-AIDS,0.0828318522668468
+cookies,CESFormer,0.04539323491968992
+cookies,MLP-CES,0.04828926656394494
+cookies,Best simple (ridge_delta_share),0.0558383410078555
+cookies,FW-LA-AIDS,0.0614399417474967
+crackers,CESFormer,0.03432013984048886
+crackers,MLP-CES,0.035587652537302505
+crackers,Best simple (store_mean_share),0.0376455505025149
+crackers,FW-LA-AIDS,0.0496259916894864
+dish,CESFormer,0.04501292684841288
+dish,MLP-CES,0.047578226122292455
+dish,Best simple (store_mean_share),0.0485510855695059
+dish,FW-LA-AIDS,0.0584420381303972
+fabric,CESFormer,0.0416677159926929
+fabric,MLP-CES,0.04623070858320041
+fabric,Best simple (store_mean_share),0.0471396203709255
+fabric,FW-LA-AIDS,0.0589561697252499
+front_end_candies,CESFormer,0.026120479201250584
+front_end_candies,MLP-CES,0.027442927599867484
+front_end_candies,Best simple (store_mean_share),0.0267561799798857
+front_end_candies,FW-LA-AIDS,0.0406637819368655
+frozen_dinners,CESFormer,0.03411190148721049
+frozen_dinners,MLP-CES,0.03644536490689718
+frozen_dinners,Best simple (store_mean_share),0.0360805234687956
+frozen_dinners,FW-LA-AIDS,0.0418927411166157
+frozen_entrees,CESFormer,0.03426219316345173
+frozen_entrees,MLP-CES,0.03673590775784193
+frozen_entrees,Best simple (store_mean_share),0.0365756296614224
+frozen_entrees,FW-LA-AIDS,0.0502071259798329
+frozen_juices,CESFormer,0.049020605703960614
+frozen_juices,MLP-CES,0.05451957100689791
+frozen_juices,Best simple (ridge_delta_share),0.0576315145369151
+frozen_juices,FW-LA-AIDS,0.0615438247026078
+grooming,CESFormer,0.037337353105662364
+grooming,MLP-CES,0.042779219300161285
+grooming,Best simple (store_mean_share),0.0457156724341328
+grooming,FW-LA-AIDS,0.0522452975113549
+laundry,CESFormer,0.054732609888131244
+laundry,MLP-CES,0.06538483997453294
+laundry,Best simple (ridge_delta_share),0.070876839198614
+laundry,FW-LA-AIDS,0.0805932070688404
+oatmeal,CESFormer,0.025891474637777214
+oatmeal,MLP-CES,0.0270181674843608
+oatmeal,Best simple (store_mean_share),0.0266594961218934
+oatmeal,FW-LA-AIDS,0.0387660366745481
+paper_towels,CESFormer,0.04326299444759272
+paper_towels,MLP-CES,0.04840441362657305
+paper_towels,Best simple (store_mean_share),0.0496646584444041
+paper_towels,FW-LA-AIDS,0.0563060937455231
+sdr,CESFormer,0.05839486484675904
+sdr,MLP-CES,0.06522851114977114
+sdr,Best simple (ridge_delta_share),0.0659482350464211
+sdr,FW-LA-AIDS,0.068495526196404
+shampoos,CESFormer,0.03480140109859801
+shampoos,MLP-CES,0.05089819741655024
+shampoos,Best simple (ridge_delta_share),0.0449521661074547
+shampoos,FW-LA-AIDS,0.0522789674056504
+sna,CESFormer,0.033204480058555204
+sna,MLP-CES,0.034796893342025036
+sna,Best simple (store_mean_share),0.0361150434972739
+sna,FW-LA-AIDS,0.048053578204783
+soaps,CESFormer,0.031734078496357926
+soaps,MLP-CES,0.03460480035476072
+soaps,Best simple (store_mean_share),0.0351908155859729
+soaps,FW-LA-AIDS,0.0466001163506659
+soup,CESFormer,0.031193863823397856
+soup,MLP-CES,0.03229476118640128
+soup,Best simple (store_mean_share),0.0333084415694716
+soup,FW-LA-AIDS,0.0512425806714585
+toothbrushes,CESFormer,0.04110208616685577
+toothbrushes,MLP-CES,0.04881914513368338
+toothbrushes,Best simple (ridge_delta_share),0.0494266011883492
+toothbrushes,FW-LA-AIDS,0.0602980609721742
+toothpastes,CESFormer,0.03692426889312039
+toothpastes,MLP-CES,0.039991088503092194
+toothpastes,Best simple (store_mean_share),0.0418034547207423
+toothpastes,FW-LA-AIDS,0.0507870822675742

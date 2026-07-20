@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: CESFormer
+message: If you use this code, please cite the associated paper.
+type: software
+version: 1.0.0
+date-released: 2026-07-26
+repository-code: https://github.com/alanzhang1001/CESFormer
+authors:
+  - family-names: Zhang
+    given-names: Shulun
+  - family-names: Zeng
+    given-names: Shipei
+  - family-names: Rao
+    given-names: Deyu
+  - family-names: Ma
+    given-names: Chenhao
+preferred-citation:
+  type: conference-paper
+  title: "CESFormer: Utility Learning with Economic Axioms for Behavior-Consistent Consumer Demand"
+  year: 2027
+  authors:
+    - family-names: Zhang
+      given-names: Shulun
+    - family-names: Zeng
+      given-names: Shipei
+    - family-names: Rao
+      given-names: Deyu
+    - family-names: Ma
+      given-names: Chenhao
+license: MIT
+

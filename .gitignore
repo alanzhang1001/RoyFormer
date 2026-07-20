@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environments and local tooling
+.venv/
+venv/
+.conda/
+.idea/
+.vscode/
+.DS_Store
+
+# Data are obtained from the original provider
+data/raw/**
+data/processed/**
+data/synthetic/**
+!data/README.md
+
+# Generated experiment artifacts
+artifacts/
+checkpoints/
+*.pth
+*.pt
+*.log
+
+results/**
+!results/paper/
+!results/paper/**
+

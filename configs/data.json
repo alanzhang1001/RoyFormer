@@ -1,0 +1,28 @@
+{
+  "synthetic": {
+    "items": 10,
+    "stores": 150,
+    "weeks": 156,
+    "families": ["ces_low", "ces_mid", "ces_high", "cobb_douglas"],
+    "train_fraction": 0.6,
+    "validation_fraction": 0.2
+  },
+  "dominicks": {
+    "categories": 28,
+    "items_per_category": 20,
+    "minimum_week_coverage": 0.6,
+    "train_weeks": 40,
+    "validation_weeks": 6,
+    "test_weeks": 6,
+    "step_weeks": 26,
+    "movement_and_upc_source": "Kilts Center Dominick's Finer Foods Database",
+    "shared_files": ["ccount_stata.zip", "demo_stata.zip"]
+  },
+  "store_heterogeneity": {
+    "income_field": "income",
+    "group_definition": "bottom and top quartiles among stores with non-missing income",
+    "income_is_model_input": false,
+    "common_sample": "finite CESFormer and Laspeyres observations for low/high stores in test weeks"
+  }
+}
+

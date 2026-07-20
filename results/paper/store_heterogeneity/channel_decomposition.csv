@@ -1,0 +1,5 @@
+cell,cell_label,low_mean,high_mean,difference,ci_low,ci_high,bootstrap_reps,cluster_unit,random_seed,aggregation
+own_alpha_own_price,"Own weights and basket, own prices",-0.045136319378660486,-0.03702173231883489,-0.008114587059825594,-0.010718124961331357,-0.0052523782806796915,1000,store,20260725,"store, then group within category, then equal-weight categories"
+common_alpha_own_price,"Common weights and basket, own prices",-0.0384701294585219,-0.03722061237869212,-0.001249517079829777,-0.0026123241635112597,0.0002988831755103132,1000,store,20260725,"store, then group within category, then equal-weight categories"
+own_alpha_common_price,"Own weights and basket, common prices",-0.04137747391817239,-0.03560298297311765,-0.005774490945054745,-0.007745643341610653,-0.003558876881150587,1000,store,20260725,"store, then group within category, then equal-weight categories"
+common_alpha_common_price,"Common weights and basket, common prices",-0.03736976376322698,-0.037275266160660445,-9.449760256654598e-05,-0.00046003563406456715,0.00022742398183567592,1000,store,20260725,"store, then group within category, then equal-weight categories"
