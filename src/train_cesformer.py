@@ -116,6 +116,15 @@ def parse_args():
     )
     parser.add_argument("--sigma-grid", default=SIGMA_GRID_DEFAULT)
     parser.add_argument("--max-windows", type=int, default=0)
+    parser.add_argument(
+        "--test-lag-mode",
+        choices=["recursive", "observed"],
+        default="recursive",
+        help=(
+            "Use recursively predicted shares within each six-week test block (default), "
+            "or observed prior test-week shares for online one-step-ahead evaluation."
+        ),
+    )
     add_neural_ces_architecture_args(parser, default_backbone="transformer")
     add_runtime_args(parser)
     return parser.parse_args()
@@ -765,12 +774,35 @@ def evaluate_dataset(
     expenditure_np = np.concatenate(expenditure_chunks, axis=0)
     utility_np = np.concatenate(utility_chunks, axis=0)
 
+    pred_df = pd.DataFrame(
+        {
+            "pred_top1_item": np.argmax(share_pred, axis=1),
+            "actual_top1_item": np.argmax(share_true_np, axis=1),
+            "utility_pred": utility_np,
+            "expenditure": expenditure_np,
+        }
+    )
+    for idx in range(share_pred.shape[1]):
+        suffix = f"{idx + 1:02d}"
+        pred_df[f"pred_share_{suffix}"] = share_pred[:, idx]
+        pred_df[f"actual_share_{suffix}"] = share_true_np[:, idx]
+        pred_df[f"pred_qty_{suffix}"] = qty_pred[:, idx]
+        pred_df[f"actual_qty_{suffix}"] = qty_true_np[:, idx]
+    metrics = metrics_from_prediction_frame(pred_df, share_pred.shape[1])
+    return metrics, pred_df
+
+
+def metrics_from_prediction_frame(pred_df: pd.DataFrame, item_count: int) -> dict:
+    pred_share_cols = [f"pred_share_{idx:02d}" for idx in range(1, item_count + 1)]
+    actual_share_cols = [f"actual_share_{idx:02d}" for idx in range(1, item_count + 1)]
+    pred_qty_cols = [f"pred_qty_{idx:02d}" for idx in range(1, item_count + 1)]
+    actual_qty_cols = [f"actual_qty_{idx:02d}" for idx in range(1, item_count + 1)]
     metrics = compute_metrics(
-        y_share_true=share_true_np,
-        y_share_pred=share_pred,
-        y_qty_true=qty_true_np,
-        y_qty_pred=qty_pred,
-        expenditure=expenditure_np,
+        y_share_true=pred_df[actual_share_cols].to_numpy(dtype=np.float64),
+        y_share_pred=pred_df[pred_share_cols].to_numpy(dtype=np.float64),
+        y_qty_true=pred_df[actual_qty_cols].to_numpy(dtype=np.float64),
+        y_qty_pred=pred_df[pred_qty_cols].to_numpy(dtype=np.float64),
+        expenditure=pred_df["expenditure"].to_numpy(dtype=np.float64),
     )
     metrics.update(
         {
@@ -779,19 +811,81 @@ def evaluate_dataset(
             "budget_rel_error": 0.0,
             "negative_raw_rate": 0.0,
             "homogeneity_error": 0.0,
-            "utility_mean": float(np.mean(utility_np)),
-            "utility_std": float(np.std(utility_np)),
+            "utility_mean": float(pred_df["utility_pred"].mean()),
+            "utility_std": float(pred_df["utility_pred"].std(ddof=0)),
         }
     )
+    return metrics
 
-    pred_df = pd.DataFrame(
-        {
-            "pred_top1_item": np.argmax(share_pred, axis=1),
-            "actual_top1_item": np.argmax(share_true_np, axis=1),
-            "utility_pred": utility_np,
-        }
-    )
-    return metrics, pred_df
+
+def evaluate_test_block(
+    model: nn.Module,
+    arrays: RealModelArrays,
+    test_df: pd.DataFrame,
+    sigma: float,
+    batch_size: int,
+    device: torch.device,
+    lag_mode: str,
+) -> tuple[dict, pd.DataFrame]:
+    test_df = test_df.sort_values(["week", "store"]).copy()
+    item_count = len(arrays.share_cols)
+    if lag_mode == "observed":
+        metrics, pred_df = evaluate_dataset(
+            model,
+            build_dataset_tensors(arrays, test_df, device),
+            sigma,
+            batch_size,
+        )
+        pred_df.insert(0, "week", test_df["week"].to_numpy())
+        pred_df.insert(0, "store", test_df["store"].to_numpy())
+        return metrics, compact_prediction_frame(pred_df)
+    if arrays.history_share_cols:
+        raise ValueError(
+            "Recursive test evaluation currently supports the locked model without --history-features. "
+            "Use --test-lag-mode observed only for a clearly labeled online history-feature diagnostic."
+        )
+
+    previous_predictions: dict[object, np.ndarray] = {}
+    prediction_frames = []
+    for week in sorted(test_df["week"].unique()):
+        week_df = test_df.loc[test_df["week"] == week].copy()
+        if previous_predictions:
+            for idx, lag_col in enumerate(arrays.lag_share_cols):
+                recursive_values = week_df["store"].map(
+                    lambda store: previous_predictions.get(store, np.array([]))[idx]
+                    if store in previous_predictions
+                    else np.nan
+                )
+                week_df[lag_col] = recursive_values.fillna(week_df[lag_col])
+
+        _week_metrics, week_pred = evaluate_dataset(
+            model,
+            build_dataset_tensors(arrays, week_df, device),
+            sigma,
+            batch_size,
+        )
+        week_pred.insert(0, "week", week_df["week"].to_numpy())
+        week_pred.insert(0, "store", week_df["store"].to_numpy())
+        pred_share_cols = [f"pred_share_{idx:02d}" for idx in range(1, item_count + 1)]
+        for store, values in zip(
+            week_df["store"].to_numpy(),
+            week_pred[pred_share_cols].to_numpy(dtype=np.float64),
+        ):
+            previous_predictions[store] = values
+        prediction_frames.append(week_pred)
+
+    pred_df = pd.concat(prediction_frames, ignore_index=True)
+    metrics = metrics_from_prediction_frame(pred_df, item_count)
+    return metrics, compact_prediction_frame(pred_df)
+
+
+def compact_prediction_frame(pred_df: pd.DataFrame) -> pd.DataFrame:
+    columns = [
+        column
+        for column in ["store", "week", "pred_top1_item", "actual_top1_item", "utility_pred"]
+        if column in pred_df.columns
+    ]
+    return pred_df[columns].copy()
 
 
 def build_markdown(summary_df: pd.DataFrame, output_dir: Path) -> str:
@@ -883,6 +977,7 @@ def main():
         "min_epochs": args.min_epochs,
         "causal_context": True,
         "history_features": args.history_features,
+        "test_lag_mode": args.test_lag_mode,
         "include_lag_context": not args.exclude_lag_context,
         "include_store_context": not args.exclude_store_context,
         "seed": args.seed,
@@ -978,7 +1073,15 @@ def main():
         best_model.load_state_dict(best_state)
         train_metrics, _ = evaluate_dataset(best_model, train_tensors, best_sigma, args.batch_size)
         val_metrics, _ = evaluate_dataset(best_model, val_tensors, best_sigma, args.batch_size)
-        test_metrics, pred_df = evaluate_dataset(best_model, test_tensors, best_sigma, args.batch_size)
+        test_metrics, pred_df = evaluate_test_block(
+            best_model,
+            arrays,
+            test_df,
+            best_sigma,
+            args.batch_size,
+            device,
+            args.test_lag_mode,
+        )
 
         model_name = "cesformer" if args.backbone == "transformer" else "mlp_ces"
         row = {
@@ -988,6 +1091,7 @@ def main():
             "alpha_components": alpha_components_text,
             "sigma": best_sigma,
             "best_epoch": best_epoch,
+            "test_lag_mode": args.test_lag_mode,
             "parameter_count": sum(parameter.numel() for parameter in best_model.parameters()),
         }
         for prefix, metric_dict in [("train", train_metrics), ("val", val_metrics), ("test", test_metrics)]:

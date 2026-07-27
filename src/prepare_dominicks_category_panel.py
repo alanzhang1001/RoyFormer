@@ -40,6 +40,12 @@ def parse_args():
     parser.add_argument("--upc-filter-value", default="")
     parser.add_argument("--top-n-items", type=int, default=20)
     parser.add_argument("--min-week-coverage", type=float, default=0.6)
+    parser.add_argument(
+        "--design-window-size",
+        type=int,
+        default=52,
+        help="Earliest pre-evaluation weeks used once to fix UPC/store universes and price fallbacks.",
+    )
     parser.add_argument("--train-window-size", type=int, default=40)
     parser.add_argument("--val-window-size", type=int, default=6)
     parser.add_argument("--test-window-size", type=int, default=6)
@@ -79,6 +85,7 @@ def main():
         week_col=week_col,
         top_n_items=args.top_n_items,
         min_week_coverage=args.min_week_coverage,
+        design_window_size=args.design_window_size,
         train_window_size=args.train_window_size,
         val_window_size=args.val_window_size,
         test_window_size=args.test_window_size,
@@ -96,11 +103,21 @@ def main():
         "week_col": week_col,
         "top_n_items": args.top_n_items,
         "min_week_coverage": args.min_week_coverage,
+        "design_window_size": args.design_window_size,
+        "design_start_week": int(artifacts.design_weeks[0]),
+        "design_end_week": int(artifacts.design_weeks[-1]),
+        "analysis_start_week": int(artifacts.analysis_weeks[0]),
+        "item_universe_scope": "pre_evaluation_design_period",
+        "item_ranking_metric": "design_period_total_sales_after_week_coverage_filter",
+        "store_universe_scope": "pre_evaluation_design_period",
+        "price_imputation": "historical_ffill_then_design_period_median",
+        "future_backfill_enabled": False,
         "train_window_size": args.train_window_size,
         "val_window_size": args.val_window_size,
         "test_window_size": args.test_window_size,
         "step_size": args.step_size,
         "num_selected_items": int(len(artifacts.selected_items)),
+        "num_selected_stores": int(len(artifacts.selected_stores)),
         "num_store_weeks": int(len(artifacts.category_panel)),
         "num_rolling_windows": int(len(artifacts.rolling_splits)),
     }

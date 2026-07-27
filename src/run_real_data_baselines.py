@@ -45,6 +45,11 @@ def parse_args():
     parser.add_argument("--output-root", default="")
     parser.add_argument("--max-windows", type=int, default=0)
     parser.add_argument("--skip-mlp", action="store_true")
+    parser.add_argument(
+        "--test-lag-mode",
+        choices=["recursive", "observed"],
+        default="recursive",
+    )
     return parser.parse_args()
 
 
@@ -89,10 +94,6 @@ def build_panel_arrays(panel_path: str | Path) -> PanelArrays:
         lag_col = f"lag1_{share_col}"
         panel[lag_col] = panel.groupby("store")[share_col].shift(1)
         lag_share_cols.append(lag_col)
-
-    fallback_share = panel[share_cols].mean()
-    for lag_col, share_col in zip(lag_share_cols, share_cols):
-        panel[lag_col] = panel[lag_col].fillna(float(fallback_share[share_col]))
 
     lag_price_cols = []
     for price_col in price_cols:
@@ -369,14 +370,22 @@ def evaluate_split(
     arrays: PanelArrays,
     split: dict,
     skip_mlp: bool = False,
+    test_lag_mode: str = "recursive",
 ) -> tuple[list[dict], list[pd.DataFrame]]:
-    panel = arrays.panel
+    panel = arrays.panel.copy()
     share_cols = arrays.share_cols
     qty_cols = arrays.qty_cols
     price_cols = arrays.price_cols
     feature_cols = arrays.feature_cols
 
-    train_df = panel.loc[panel["week"].isin(split["train_weeks"])].copy()
+    train_mask = panel["week"].isin(split["train_weeks"])
+    split_fallback = panel.loc[train_mask, share_cols].mean()
+    for lag_col, share_col in zip(arrays.lag_share_cols, share_cols):
+        panel[lag_col] = panel.groupby("store", sort=False)[share_col].shift(1).fillna(
+            float(split_fallback[share_col])
+        )
+
+    train_df = panel.loc[train_mask].copy()
     val_df = panel.loc[panel["week"].isin(split["val_weeks"])].copy()
     test_df = panel.loc[panel["week"].isin(split["test_weeks"])].copy()
 
@@ -406,6 +415,7 @@ def evaluate_split(
                 "model": model_name,
                 "dataset": dataset_name,
                 "selection_info": selection_info,
+                "test_lag_mode": test_lag_mode if dataset_name == "test" else "observed",
                 "rows": int(len(dataset_df)),
                 **metrics,
             }
@@ -453,7 +463,13 @@ def evaluate_split(
 
     # Lag-share baseline.
     lag_val = normalize_share_predictions(val_df[arrays.lag_share_cols].to_numpy(dtype=np.float64), fallback_share_train)
-    lag_test = normalize_share_predictions(test_df[arrays.lag_share_cols].to_numpy(dtype=np.float64), fallback_share_train_val)
+    lag_test = recursive_delta_predictions(
+        test_df,
+        arrays,
+        fallback_share_train_val,
+        delta_model=None,
+        lag_mode=test_lag_mode,
+    )
     append_result("lag1_share", "val", lag_val, val_df)
     append_result("lag1_share", "test", lag_test, test_df)
 
@@ -471,18 +487,27 @@ def evaluate_split(
     y_train_val = train_val_df[share_cols].to_numpy(dtype=np.float64)
     train_val_lag = train_val_df[arrays.lag_share_cols].to_numpy(dtype=np.float64)
     train_val_delta = y_train_val - train_val_lag
-    X_test = test_df[feature_cols].to_numpy(dtype=np.float64)
-    test_lag = test_df[arrays.lag_share_cols].to_numpy(dtype=np.float64)
-
     ridge_alpha, ridge_model = fit_ridge_model(X_train, train_delta, X_val, val_delta)
     ridge_model.fit(X_train_val, train_val_delta)
-    ridge_test_pred = normalize_share_predictions(test_lag + ridge_model.predict(X_test), fallback_share_train_val)
+    ridge_test_pred = recursive_delta_predictions(
+        test_df,
+        arrays,
+        fallback_share_train_val,
+        delta_model=ridge_model,
+        lag_mode=test_lag_mode,
+    )
     append_result("ridge_delta_share", "test", ridge_test_pred, test_df, selection_info=f"alpha={ridge_alpha}")
 
     if not skip_mlp:
         mlp_config, mlp_model = fit_mlp_model(X_train, train_delta, X_val, val_delta)
         mlp_model.fit(X_train_val, train_val_delta)
-        mlp_test_pred = normalize_share_predictions(test_lag + mlp_model.predict(X_test), fallback_share_train_val)
+        mlp_test_pred = recursive_delta_predictions(
+            test_df,
+            arrays,
+            fallback_share_train_val,
+            delta_model=mlp_model,
+            lag_mode=test_lag_mode,
+        )
         append_result(
             "mlp_delta_share",
             "test",
@@ -492,6 +517,46 @@ def evaluate_split(
         )
 
     return result_rows, prediction_frames
+
+
+def recursive_delta_predictions(
+    test_df: pd.DataFrame,
+    arrays: PanelArrays,
+    fallback_share: np.ndarray,
+    delta_model=None,
+    lag_mode: str = "recursive",
+) -> np.ndarray:
+    work = test_df.copy().reset_index(drop=True)
+    work["_row_order"] = np.arange(len(work))
+    work = work.sort_values(["week", "store"]).copy()
+    output = np.zeros((len(work), len(arrays.share_cols)), dtype=np.float64)
+    previous_predictions: dict[object, np.ndarray] = {}
+
+    for week in sorted(work["week"].unique()):
+        week_df = work.loc[work["week"] == week].copy()
+        if lag_mode == "recursive" and previous_predictions:
+            for idx, lag_col in enumerate(arrays.lag_share_cols):
+                recursive_values = week_df["store"].map(
+                    lambda store: previous_predictions[store][idx]
+                    if store in previous_predictions
+                    else np.nan
+                )
+                week_df[lag_col] = recursive_values.fillna(week_df[lag_col])
+
+        lag = week_df[arrays.lag_share_cols].to_numpy(dtype=np.float64)
+        if delta_model is None:
+            prediction = normalize_share_predictions(lag, fallback_share)
+        else:
+            features = week_df[arrays.feature_cols].to_numpy(dtype=np.float64)
+            prediction = normalize_share_predictions(
+                lag + delta_model.predict(features),
+                fallback_share,
+            )
+        output[week_df["_row_order"].to_numpy(dtype=int)] = prediction
+        if lag_mode == "recursive":
+            for store, values in zip(week_df["store"].to_numpy(), prediction):
+                previous_predictions[store] = values
+    return output
 
 
 def build_markdown(summary_df: pd.DataFrame, test_df: pd.DataFrame, args, output_dir: Path) -> str:
@@ -507,7 +572,7 @@ def build_markdown(summary_df: pd.DataFrame, test_df: pd.DataFrame, args, output
         f"- 面板数据：`{args.panel_path}`",
         f"- rolling splits：`{args.splits_path}`",
         f"- 输出目录：`{output_dir}`",
-        f"- 配置：`skip_mlp={args.skip_mlp}`",
+        f"- 配置：`skip_mlp={args.skip_mlp}, test_lag_mode={args.test_lag_mode}`",
         "",
         "## 实验目的",
         "",
@@ -571,7 +636,12 @@ def main():
     result_rows = []
     prediction_frames = []
     for split in splits:
-        split_results, split_predictions = evaluate_split(arrays, split, skip_mlp=args.skip_mlp)
+        split_results, split_predictions = evaluate_split(
+            arrays,
+            split,
+            skip_mlp=args.skip_mlp,
+            test_lag_mode=args.test_lag_mode,
+        )
         result_rows.extend(split_results)
         prediction_frames.extend(split_predictions)
         partial_result_df = pd.DataFrame(result_rows)

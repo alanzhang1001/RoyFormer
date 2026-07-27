@@ -31,6 +31,7 @@ LOCKED_CONFIG = {
     "history": False,
     "alpha_mode": "mixture",
     "alpha_components": "dynamic",
+    "test_lag_mode": "recursive",
 }
 
 
@@ -66,6 +67,7 @@ def training_args(cfg: dict, args, backbone: str) -> list[str]:
         "--weight-decay", str(cfg["weight_decay"]), "--warmup-fraction", str(cfg["warmup"]),
         "--grad-clip", "1.0", "--patience", "6", "--min-epochs", "10",
         "--alpha-mode", cfg["alpha_mode"], "--alpha-components", cfg["alpha_components"],
+        "--test-lag-mode", cfg["test_lag_mode"],
         "--transformer-d-model", str(cfg["d_model"]), "--transformer-heads", str(cfg["heads"]),
         "--transformer-layers", str(cfg["layers"]), "--transformer-ff-dim", str(cfg["ff_dim"]),
         "--transformer-dropout", str(cfg["dropout"]),
@@ -79,6 +81,21 @@ def training_args(cfg: dict, args, backbone: str) -> list[str]:
 
 def output_for_seed(run_dir: Path, prefix: str, category: str, seed: int) -> Path:
     return run_dir / (f"{prefix}_{category}" if seed == 1234 else f"{prefix}_{category}_seed{seed}")
+
+
+def analysis_week_at_position(panel_root: Path, position: int) -> int:
+    splits = json.loads((panel_root / "rolling_splits.json").read_text(encoding="utf-8"))
+    weeks = sorted(
+        {
+            int(week)
+            for split in splits
+            for key in ("train_weeks", "val_weeks", "test_weeks")
+            for week in split[key]
+        }
+    )
+    if position <= 0 or position > len(weeks):
+        raise ValueError(f"Analysis-week position {position} is unavailable in {panel_root}.")
+    return weeks[position - 1]
 
 
 def build_jobs(args, run_dir: Path, cfg: dict) -> list[dict]:
@@ -143,10 +160,11 @@ def build_jobs(args, run_dir: Path, cfg: dict) -> list[dict]:
         root = CATEGORIES["cereal"]
         common = ["--panel-path", str(root / "category_store_week_panel.csv"),
                   "--splits-path", str(root / "rolling_splits.json")]
-        for week in [40, 80, 120]:
-            out = run_dir / "base_sensitivity" / f"cereal_base{week}"
+        for position in [40, 80, 120]:
+            week = analysis_week_at_position(root, position)
+            out = run_dir / "base_sensitivity" / f"cereal_basepos{position}_week{week}"
             jobs.append({
-                "name": f"base_sensitivity_cereal_{week}",
+                "name": f"base_sensitivity_cereal_pos{position}_week{week}",
                 "cmd": [args.python_bin, str(SRC_DIR / "coli_cesformer.py"), *common,
                         "--output-root", str(out), "--seed", "1234", "--base-mode", "fixed",
                         "--fixed-base-week", str(week), *training_args(cfg, args, "transformer")],

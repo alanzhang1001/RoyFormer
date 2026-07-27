@@ -77,8 +77,11 @@ The paper configuration uses:
 
 - 28 product categories;
 - 20 stable UPCs per category;
+- a 52-week pre-evaluation design period that fixes UPC/store universes;
+- causal price filling without backward fill;
 - 40/6/6-week chronological train/validation/test windows;
 - a 26-week rolling step;
+- recursive lagged-share inputs within each six-week test block;
 - three seeds: 1234, 2027, and 3407.
 
 See [docs/DATA.md](docs/DATA.md) for download, preprocessing, and demographic
@@ -119,7 +122,10 @@ and hardware notes are in
 
 ## Main results
 
-Compact result files are included under [results/paper](results/paper).
+Compact result files are included under [results/paper](results/paper). They
+predate the causal-preprocessing revision and are retained only as historical
+artifacts; regenerate all real-data results before reporting numbers from the
+current leakage-safe pipeline.
 
 ### Demand prediction
 
@@ -180,4 +186,3 @@ CESFormer/
 
 The code is released under the MIT License. Dominick's data remain subject to
 the terms of the original data provider.
-

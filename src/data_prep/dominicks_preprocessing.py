@@ -155,40 +155,66 @@ def build_item_universe(
             "No items met the week coverage threshold. Lower `min_week_coverage` or inspect the raw category data."
         )
     stable = stable.sort_values(["total_sales", item_col], ascending=[False, True]).reset_index(drop=True)
-    return stable.head(top_n).copy()
-
-
-def _fill_price_series(price_series: pd.Series, fallback_value: float) -> pd.Series:
-    filled = price_series.copy()
-    filled = filled.ffill().bfill()
-    if filled.isna().any():
-        filled = filled.fillna(fallback_value)
-    return filled
+    selected = stable.head(top_n).copy()
+    if len(selected) < top_n:
+        raise ValueError(
+            f"Only {len(selected)} items met the design-period coverage threshold; "
+            f"{top_n} are required for a fixed item universe."
+        )
+    return selected
 
 
 def fill_dense_prices(
     dense_df: pd.DataFrame,
+    design_weeks: Iterable[int],
     item_col: str,
     store_col: str,
     week_col: str,
     price_col: str,
 ) -> pd.DataFrame:
     dense_df = dense_df.copy()
+    design_weeks = sorted(int(week) for week in design_weeks)
+    if not design_weeks:
+        raise ValueError("At least one design week is required for causal price imputation.")
+    design_end_week = int(design_weeks[-1])
     dense_df["price_missing_raw"] = dense_df[price_col].isna().astype(np.int8)
-    item_medians = dense_df.groupby(item_col)[price_col].median()
+    design_mask = dense_df[week_col].isin(design_weeks)
+    design_prices = dense_df.loc[design_mask & dense_df[price_col].notna(), [item_col, price_col]]
+    item_medians = design_prices.groupby(item_col)[price_col].median()
+    global_median = float(design_prices[price_col].median())
+    if not np.isfinite(global_median):
+        raise ValueError("The design period contains no valid prices for fallback imputation.")
 
     dense_df = dense_df.sort_values([item_col, store_col, week_col]).reset_index(drop=True)
     filled_groups = []
-    for (item_value, store_value), group in dense_df.groupby([item_col, store_col], sort=False):
+    for (item_value, _store_value), group in dense_df.groupby([item_col, store_col], sort=False):
         fallback = float(item_medians.get(item_value, np.nan))
-        if np.isnan(fallback):
-            fallback = float(dense_df[price_col].median())
+        fallback_method = "design_item_median"
+        if not np.isfinite(fallback):
+            fallback = global_median
+            fallback_method = "design_global_median"
         group = group.copy()
-        group[price_col] = _fill_price_series(group[price_col], fallback)
+        raw_observed = group[price_col].notna()
+        source_week = group[week_col].where(raw_observed).ffill()
+        group[price_col] = group[price_col].ffill()
+
+        historical_fill = ~raw_observed & group[price_col].notna()
+        fallback_fill = group[price_col].isna()
+        group.loc[fallback_fill, price_col] = fallback
+        source_week.loc[fallback_fill] = design_end_week
+
+        method = pd.Series("observed", index=group.index, dtype="object")
+        method.loc[historical_fill] = "historical_ffill"
+        method.loc[fallback_fill] = fallback_method
+        group["price_imputation_method"] = method
+        group["price_source_max_week"] = source_week.astype(np.int64)
         filled_groups.append(group)
 
     dense_df = pd.concat(filled_groups, ignore_index=True)
     dense_df["price_imputed"] = dense_df["price_missing_raw"].astype(np.int8)
+    analysis_mask = ~dense_df[week_col].isin(design_weeks)
+    if (dense_df.loc[analysis_mask, "price_source_max_week"] > dense_df.loc[analysis_mask, week_col]).any():
+        raise AssertionError("Causal price imputation used a future source week.")
     return dense_df
 
 
@@ -198,9 +224,15 @@ def densify_store_week_item_panel(
     item_col: str,
     store_col: str,
     week_col: str,
+    stores: Iterable | None = None,
+    weeks: Iterable[int] | None = None,
 ) -> pd.DataFrame:
-    stores = np.sort(movement_df[store_col].dropna().unique())
-    weeks = np.sort(movement_df[week_col].dropna().unique())
+    if stores is None:
+        stores = movement_df[store_col].dropna().unique()
+    if weeks is None:
+        weeks = movement_df[week_col].dropna().unique()
+    stores = np.sort(np.asarray(list(stores)))
+    weeks = np.sort(np.asarray(list(weeks)))
     items = selected_items[item_col].tolist()
 
     dense_index = pd.MultiIndex.from_product(
@@ -348,10 +380,14 @@ def build_rolling_splits(
 class PrepArtifacts:
     movement_clean: pd.DataFrame
     selected_items: pd.DataFrame
+    selected_stores: pd.DataFrame
     dense_panel: pd.DataFrame
     category_panel: pd.DataFrame
     diagnostics: pd.DataFrame
+    price_imputation_audit: pd.DataFrame
     rolling_splits: list[dict]
+    design_weeks: list[int]
+    analysis_weeks: list[int]
 
 
 def run_full_preprocessing(
@@ -364,6 +400,7 @@ def run_full_preprocessing(
     week_col: str,
     top_n_items: int,
     min_week_coverage: float,
+    design_window_size: int,
     train_window_size: int,
     val_window_size: int,
     test_window_size: int,
@@ -384,25 +421,60 @@ def run_full_preprocessing(
             how="left",
         )
 
+    all_weeks = sorted(int(week) for week in movement_df[week_col].dropna().unique())
+    minimum_required = design_window_size + train_window_size + val_window_size + test_window_size
+    if design_window_size <= 0:
+        raise ValueError("design_window_size must be positive.")
+    if len(all_weeks) < minimum_required:
+        raise ValueError(
+            f"Need at least {minimum_required} unique weeks for design and one rolling split; "
+            f"found {len(all_weeks)}."
+        )
+    design_weeks = all_weeks[:design_window_size]
+    analysis_weeks = all_weeks[design_window_size:]
+    design_movement = movement_df.loc[movement_df[week_col].isin(design_weeks)].copy()
+
     selected_items = build_item_universe(
-        movement_df=movement_df,
+        movement_df=design_movement,
         item_col=item_col,
         week_col=week_col,
         sales_col="sales",
         top_n=top_n_items,
         min_week_coverage=min_week_coverage,
     )
+    selected_items = selected_items.rename(
+        columns={
+            "total_sales": "design_total_sales",
+            "active_weeks": "design_active_weeks",
+            "week_coverage": "design_week_coverage",
+        }
+    )
+    selected_items["selection_start_week"] = int(design_weeks[0])
+    selected_items["selection_end_week"] = int(design_weeks[-1])
+    selected_items["selection_week_count"] = int(len(design_weeks))
 
-    movement_selected = movement_df.loc[movement_df[item_col].isin(selected_items[item_col])].copy()
+    design_selected = design_movement.loc[design_movement[item_col].isin(selected_items[item_col])].copy()
+    selected_store_values = np.sort(design_selected[store_col].dropna().unique())
+    if len(selected_store_values) == 0:
+        raise ValueError("No stores carried the selected items during the design period.")
+    selected_stores = pd.DataFrame({store_col: selected_store_values})
+
+    movement_selected = movement_df.loc[
+        movement_df[item_col].isin(selected_items[item_col])
+        & movement_df[store_col].isin(selected_store_values)
+    ].copy()
     dense_df = densify_store_week_item_panel(
         movement_df=movement_selected,
         selected_items=selected_items,
         item_col=item_col,
         store_col=store_col,
         week_col=week_col,
+        stores=selected_store_values,
+        weeks=all_weeks,
     )
     dense_df = fill_dense_prices(
         dense_df=dense_df,
+        design_weeks=design_weeks,
         item_col=item_col,
         store_col=store_col,
         week_col=week_col,
@@ -412,6 +484,17 @@ def run_full_preprocessing(
     if ccount_df is not None:
         weekly_counts = aggregate_customer_counts(ccount_df, store_col=store_col, week_col=week_col)
         dense_df = dense_df.merge(weekly_counts, on=[store_col, week_col], how="left")
+
+    dense_df = dense_df.loc[dense_df[week_col].isin(analysis_weeks)].copy()
+    price_imputation_audit = (
+        dense_df.groupby("price_imputation_method", as_index=False)
+        .agg(
+            rows=("unit_price", "size"),
+            earliest_row_week=(week_col, "min"),
+            latest_row_week=(week_col, "max"),
+            latest_source_week=("price_source_max_week", "max"),
+        )
+    )
 
     category_panel, diagnostics = build_category_panel(
         dense_df=dense_df,
@@ -442,10 +525,14 @@ def run_full_preprocessing(
     return PrepArtifacts(
         movement_clean=movement_selected,
         selected_items=selected_items,
+        selected_stores=selected_stores,
         dense_panel=dense_df,
         category_panel=category_panel,
         diagnostics=diagnostics,
+        price_imputation_audit=price_imputation_audit,
         rolling_splits=rolling_splits,
+        design_weeks=design_weeks,
+        analysis_weeks=analysis_weeks,
     )
 
 
@@ -455,8 +542,10 @@ def write_artifacts(output_dir: str | Path, artifacts: PrepArtifacts, metadata: 
 
     artifacts.movement_clean.to_csv(output_dir / "movement_clean_selected_items.csv", index=False)
     artifacts.selected_items.to_csv(output_dir / "selected_items.csv", index=False)
+    artifacts.selected_stores.to_csv(output_dir / "selected_stores.csv", index=False)
     artifacts.dense_panel.to_csv(output_dir / "dense_store_week_item_panel.csv", index=False)
     artifacts.category_panel.to_csv(output_dir / "category_store_week_panel.csv", index=False)
     artifacts.diagnostics.to_csv(output_dir / "panel_diagnostics.csv", index=False)
+    artifacts.price_imputation_audit.to_csv(output_dir / "price_imputation_audit.csv", index=False)
     (output_dir / "rolling_splits.json").write_text(json.dumps(artifacts.rolling_splits, indent=2), encoding="utf-8")
     (output_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")

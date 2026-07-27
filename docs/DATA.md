@@ -40,11 +40,17 @@ For each category:
 
 1. Normalize movement and UPC columns.
 2. Convert bundle prices to per-unit prices.
-3. Select 20 stable UPCs with at least 60% week coverage.
-4. Construct a dense category-store-week panel.
-5. Compute quantities, category expenditure, and expenditure shares.
-6. Retain observation and imputed-price indicators.
-7. Construct 40/6/6-week rolling train/validation/test windows with step 26.
+3. Reserve the earliest 52 valid category weeks as a pre-evaluation design period.
+4. Using only that design period, select 20 UPCs with at least 60% week coverage
+   and freeze the UPC and store universes.
+5. Construct a dense category-store-week panel for subsequent weeks.
+6. Fill missing prices using historical forward fill only. Remaining missing
+   values use UPC medians estimated from the design period; backward fill is
+   prohibited.
+7. Compute quantities, category expenditure, and expenditure shares and retain
+   observation/imputation indicators and price-source audit fields.
+8. Exclude the design period from evaluation and construct 40/6/6-week rolling
+   train/validation/test windows with step 26.
 
 Example:
 
@@ -57,6 +63,7 @@ python src/prepare_dominicks_category_panel.py \
   --output-dir data/processed/dominicks/cer_top20 \
   --top-n-items 20 \
   --min-week-coverage 0.60 \
+  --design-window-size 52 \
   --train-window-size 40 \
   --val-window-size 6 \
   --test-window-size 6 \
@@ -70,8 +77,10 @@ data/processed/dominicks/<category>_top20/
 ├── category_store_week_panel.csv
 ├── dense_store_week_item_panel.csv
 ├── panel_diagnostics.csv
+├── price_imputation_audit.csv
 ├── rolling_splits.json
 ├── selected_items.csv
+├── selected_stores.csv
 └── metadata.json
 ```
 
@@ -90,7 +99,14 @@ weeks for which both CESFormer and Laspeyres indices are finite.
 
 ## Leakage controls
 
-Store-average shares, missing-lag fallbacks, and customer-count imputations are
-estimated only from the training weeks of each rolling window. Lagged shares
-precede the prediction week. Validation and test outcomes are never used to
-construct training-period context.
+UPC/store selection and fallback price statistics use only the pre-evaluation
+design period. Price filling never looks forward: each imputed row records the
+latest permissible source week, and preprocessing asserts that this source is
+not later than the row itself. Store-average shares, missing-lag fallbacks, and
+customer-count imputations are estimated only from the training weeks of each
+rolling window.
+
+The primary six-week test evaluation is fixed-origin with respect to share
+outcomes: the first test week can use the final pre-test observed share, while
+later test weeks use recursively predicted shares. `--test-lag-mode observed`
+is retained only for a separately labeled online one-step-ahead diagnostic.

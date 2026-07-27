@@ -11,10 +11,14 @@
     "categories": 28,
     "items_per_category": 20,
     "minimum_week_coverage": 0.6,
+    "design_weeks": 52,
+    "item_and_store_universe": "fixed from the pre-evaluation design period",
+    "price_imputation": "historical forward fill with design-period item median fallback; no backward fill",
     "train_weeks": 40,
     "validation_weeks": 6,
     "test_weeks": 6,
     "step_weeks": 26,
+    "primary_test_lag_mode": "recursive",
     "movement_and_upc_source": "Kilts Center Dominick's Finer Foods Database",
     "shared_files": ["ccount_stata.zip", "demo_stata.zip"]
   },
@@ -25,4 +29,3 @@
     "common_sample": "finite CESFormer and Laspeyres observations for low/high stores in test weeks"
   }
 }
-

@@ -19,6 +19,10 @@ This runs all four preference families and three seeds.
 
 ## Level 3: one real-data category
 
+Regenerate category panels with the current causal preprocessing before running
+real-data experiments. Panels made by versions that selected UPCs or imputed
+prices from the complete sample are not compatible with the current protocol.
+
 After preparing a category panel:
 
 ```bash
@@ -91,9 +95,17 @@ A correct main-run manifest contains:
 The first option is an implementation pathway; the second makes the final CES
 weights exactly the Transformer softmax output.
 
+For the primary demand experiment, `model_config.json` must also contain:
+
+```text
+"test_lag_mode": "recursive"
+```
+
+Each processed category directory must report a 52-week design period,
+`future_backfill_enabled: false`, and include `price_imputation_audit.csv`.
+
 ## Hardware notes
 
 The CPU smoke test is intentionally small. The full 28-category, three-seed
 experiment is designed for multiple CUDA GPUs. GPU identifiers are supplied by
 the caller and are not hard-coded in the model.
-

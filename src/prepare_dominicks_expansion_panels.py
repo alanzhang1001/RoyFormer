@@ -16,6 +16,7 @@ def parse_args():
     parser.add_argument("--categories", default=",".join(CATEGORY_SPECS))
     parser.add_argument("--top-n-items", type=int, default=20)
     parser.add_argument("--min-week-coverage", type=float, default=0.60)
+    parser.add_argument("--design-window-size", type=int, default=52)
     parser.add_argument("--skip-completed", action="store_true")
     parser.add_argument("--python-bin", default=sys.executable)
     return parser.parse_args()
@@ -43,6 +44,7 @@ def main():
             "--output-dir", str(output),
             "--top-n-items", str(args.top_n_items),
             "--min-week-coverage", str(args.min_week_coverage),
+            "--design-window-size", str(args.design_window_size),
             "--train-window-size", "40", "--val-window-size", "6",
             "--test-window-size", "6", "--step-size", "26",
         ]

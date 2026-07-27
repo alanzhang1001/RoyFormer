@@ -8,6 +8,7 @@
   },
   "context": {
     "lagged_share": true,
+    "test_lag_mode": "recursive within each six-week test block",
     "causal_store_mean": true,
     "current_prices_in_encoder": false,
     "history_features": false
@@ -34,4 +35,3 @@
   "sigma_grid": [0.3, 0.5, 0.8, 1.2, 1.5, 2.0, 3.0, 5.0],
   "seeds": [1234, 2027, 3407]
 }
-

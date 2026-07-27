@@ -26,6 +26,7 @@ def parse_args():
     parser.add_argument("--max-workers", type=int, default=4)
     parser.add_argument("--threads-per-job", type=int, default=8)
     parser.add_argument("--skip-mlp", action="store_true")
+    parser.add_argument("--test-lag-mode", choices=["recursive", "observed"], default="recursive")
     parser.add_argument("--python-bin", default=sys.executable)
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args()
@@ -45,7 +46,8 @@ def build_jobs(args):
         common = ["--panel-path", str(panel), "--splits-path", str(splits)]
         if "baseline" in stages:
             cmd = [args.python_bin, str(SRC_DIR / "run_real_data_baselines.py"), *common,
-                   "--output-root", str(run_dir / f"baselines_{category}")]
+                   "--output-root", str(run_dir / f"baselines_{category}"),
+                   "--test-lag-mode", args.test_lag_mode]
             if args.skip_mlp:
                 cmd.append("--skip-mlp")
             jobs.append((f"baseline_{category}", cmd))
